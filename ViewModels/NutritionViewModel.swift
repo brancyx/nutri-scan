@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import SwiftUI
+import UIKit
 
 @MainActor
 final class NutritionViewModel: ObservableObject {
@@ -13,6 +14,7 @@ final class NutritionViewModel: ObservableObject {
 
     private let service: SupabaseNutritionService
     private let foodCatalogService: FoodCatalogService
+    private let geminiService: GeminiService
 
     init(
         service: SupabaseNutritionService? = nil,
@@ -20,6 +22,19 @@ final class NutritionViewModel: ObservableObject {
     ) {
         self.service = service ?? SupabaseNutritionService()
         self.foodCatalogService = foodCatalogService ?? FoodCatalogService()
+        let apiKey = Bundle.main.object(forInfoDictionaryKey: "GEMINI_API_KEY") as? String ?? ""
+        self.geminiService = GeminiService(apiKey: apiKey)
+    }
+
+    func analyzeImage(_ image: UIImage, additionalContext: String = "") async -> FoodResult? {
+        do {
+            let result = try await geminiService.analyze(image: image, additionalContext: additionalContext)
+            errorMessage = nil
+            return result
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
     }
 
     func loadEntries() async {
@@ -82,10 +97,13 @@ final class NutritionViewModel: ObservableObject {
         )
     }
 
-    func addEntry(from result: FoodResult, subtract: Bool, servings: Int) async {
+    func addEntry(from result: FoodResult, subtract: Bool, servings: Int, date: Date = Date()) async {
         let sign = subtract ? -1 : 1
         let multiplier = sign * max(1, servings)
+        let cal = Calendar.current
+        let timestamp = cal.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
         let entry = FoodEntry(
+            timestamp: timestamp,
             name: result.name,
             calories: result.calories * multiplier,
             protein: result.protein * multiplier,
