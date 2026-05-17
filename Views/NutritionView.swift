@@ -8,11 +8,17 @@ struct PickerRequest: Identifiable {
     let sourceType: UIImagePickerController.SourceType
 }
 
+struct IdentifiableImage: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
 struct NutritionView: View {
     @StateObject private var viewModel = NutritionViewModel()
     @State private var isAnalyzing = false
 
     @State private var pickerRequest: PickerRequest?
+    @State private var pendingConfirmationImage: IdentifiableImage?
     @State private var pendingResult: FoodResult?
     @State private var entryToEdit: FoodEntry?
     @State private var isShowingFoodSearch = false
@@ -211,7 +217,15 @@ struct NutritionView: View {
             .sheet(item: $pickerRequest) { request in
                 ImagePicker(sourceType: request.sourceType) { selectedImage in
                     pickerRequest = nil
-                    analyzeImage(selectedImage)
+                    pendingConfirmationImage = IdentifiableImage(image: selectedImage)
+                }
+            }
+            .sheet(item: $pendingConfirmationImage) { identifiable in
+                ImageConfirmationView(image: identifiable.image) { additionalContext in
+                    pendingConfirmationImage = nil
+                    analyzeImage(identifiable.image, additionalContext: additionalContext)
+                } onCancel: {
+                    pendingConfirmationImage = nil
                 }
             }
             .sheet(item: $pendingResult) { result in
@@ -262,7 +276,7 @@ struct NutritionView: View {
         }
     }
 
-    private func analyzeImage(_ uiImage: UIImage) {
+    private func analyzeImage(_ uiImage: UIImage, additionalContext: String = "") {
         isAnalyzing = true
 
         if isMockMode {
@@ -295,12 +309,13 @@ struct NutritionView: View {
         request.httpMethod = "POST"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
 
+        let contextSuffix = additionalContext.isEmpty ? "" : "\nAdditional context from user: \(additionalContext)"
         let prompt = """
         Identify the food in this image. Return ONLY a JSON object with these keys:
         "name", "calories", "protein", "carbs", "fat", "sugar", "sodium".
         Use integers for numbers.
         Units: sugar in grams (g), sodium in milligrams (mg).
-        Example: {"name": "Pizza", "calories": 285, "protein": 12, "carbs": 36, "fat": 10, "sugar": 4, "sodium": 640}
+        Example: {"name": "Pizza", "calories": 285, "protein": 12, "carbs": 36, "fat": 10, "sugar": 4, "sodium": 640}\(contextSuffix)
         """
 
         let payload: [String: Any] = [
@@ -651,6 +666,61 @@ struct GeminiResponse: Codable {
     struct Candidate: Codable { let content: Content }
     struct Content: Codable { let parts: [Part] }
     struct Part: Codable { let text: String }
+}
+
+struct ImageConfirmationView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let image: UIImage
+    let onConfirm: (String) -> Void
+    let onCancel: () -> Void
+
+    @State private var additionalContext: String = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .cornerRadius(12)
+                        .padding(.horizontal)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Additional context")
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                        Text("Help the AI be more accurate — e.g. \"small portion\", \"Thai green curry\", \"homemade\".")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        TextField("Optional", text: $additionalContext, axis: .vertical)
+                            .lineLimit(3...6)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    .padding(.horizontal)
+                }
+                .padding(.vertical)
+            }
+            .navigationTitle("Confirm Image")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        onCancel()
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Analyze") {
+                        onConfirm(additionalContext.trimmingCharacters(in: .whitespacesAndNewlines))
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+    }
 }
 
 struct ImagePicker: UIViewControllerRepresentable {
