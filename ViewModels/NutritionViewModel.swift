@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import SwiftUI
+import UIKit
 
 @MainActor
 final class NutritionViewModel: ObservableObject {
@@ -13,6 +14,7 @@ final class NutritionViewModel: ObservableObject {
 
     private let service: SupabaseNutritionService
     private let foodCatalogService: FoodCatalogService
+    private let geminiService: GeminiService
 
     init(
         service: SupabaseNutritionService? = nil,
@@ -20,6 +22,19 @@ final class NutritionViewModel: ObservableObject {
     ) {
         self.service = service ?? SupabaseNutritionService()
         self.foodCatalogService = foodCatalogService ?? FoodCatalogService()
+        let apiKey = Bundle.main.object(forInfoDictionaryKey: "GEMINI_API_KEY") as? String ?? ""
+        self.geminiService = GeminiService(apiKey: apiKey)
+    }
+
+    func analyzeImage(_ image: UIImage, additionalContext: String = "") async -> FoodResult? {
+        do {
+            let result = try await geminiService.analyze(image: image, additionalContext: additionalContext)
+            errorMessage = nil
+            return result
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
     }
 
     func loadEntries() async {
