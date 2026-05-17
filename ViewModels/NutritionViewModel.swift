@@ -82,10 +82,13 @@ final class NutritionViewModel: ObservableObject {
         )
     }
 
-    func addEntry(from result: FoodResult, subtract: Bool, servings: Int) async {
+    func addEntry(from result: FoodResult, subtract: Bool, servings: Int, date: Date = Date()) async {
         let sign = subtract ? -1 : 1
         let multiplier = sign * max(1, servings)
+        let cal = Calendar.current
+        let timestamp = cal.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
         let entry = FoodEntry(
+            timestamp: timestamp,
             name: result.name,
             calories: result.calories * multiplier,
             protein: result.protein * multiplier,

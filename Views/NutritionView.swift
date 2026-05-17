@@ -222,7 +222,7 @@ struct NutritionView: View {
                     },
                     onSave: { edited, subtract, servings in
                         Task {
-                            await viewModel.addEntry(from: edited, subtract: subtract, servings: servings)
+                            await viewModel.addEntry(from: edited, subtract: subtract, servings: servings, date: viewDate)
                             pendingResult = nil
                         }
                     }
